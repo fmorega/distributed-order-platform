@@ -45,7 +45,11 @@ public class ProcessInventoryResultUseCase implements ProcessInventoryResultServ
       throw new IllegalStateException("Order and saga mismatch");
     }
 
-    if (saga.getStatus() != OrderSagaStatus.WAITING_INVENTORY) {
+    OrderSagaStatus expectedStatus = "InventoryReleased".equals(event.messageType())
+      ? OrderSagaStatus.COMPENSATING
+      : OrderSagaStatus.WAITING_INVENTORY;
+
+    if (saga.getStatus() != expectedStatus) {
       log.warn("Unexpected inventory event ignored: sagaId={}, status={}, event={}",
         saga.getId(), saga.getStatus(), event.messageType());
       return;
@@ -61,6 +65,7 @@ public class ProcessInventoryResultUseCase implements ProcessInventoryResultServ
     switch (event.messageType()) {
       case "InventoryReserved" -> processReserved(order, saga, event, now);
       case "InventoryReservationRejected" -> processRejected(order, saga, event, now);
+      case "InventoryReleased" -> processReleased(order, saga, now);
       default -> throw new IllegalArgumentException("Unsupported event: " + event.messageType());
     }
   }
@@ -84,5 +89,16 @@ public class ProcessInventoryResultUseCase implements ProcessInventoryResultServ
 
     log.info("Order cancelled: orderId={}, sagaId={}, reason={}",
       order.getId(), saga.getId(), event.reason());
+  }
+
+  private void processReleased(Order order, OrderSaga saga, Instant now) {
+    saga.inventoryReleased(now);
+    order.cancel(now);
+
+    orderSagaRepositoryPort.save(saga);
+    orderRepositoryPort.save(order);
+
+    log.info("Saga compensation completed: sagaId={}, orderId={}, reason={}",
+      saga.getId(), order.getId(), saga.getFailureReason());
   }
 }

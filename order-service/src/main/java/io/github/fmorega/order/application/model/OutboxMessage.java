@@ -50,4 +50,15 @@ public record OutboxMessage(
       event.correlationId(), event.messageId(), "AuthorizePayment",
       "payment.commands", order.getId().toString(), 1, payload, now);
   }
+
+  public static OutboxMessage releaseInventory(OrderSaga saga, PaymentResultEvent event, Instant now) {
+    Map<String, Object> payload = Map.of(
+      "orderId", saga.getOrderId().toString(),
+      "sagaId", saga.getId().toString()
+    );
+
+    return new OutboxMessage(UUID.randomUUID(), saga.getOrderId(), saga.getId(),
+      event.correlationId(), event.messageId(), "ReleaseInventory",
+      "inventory.commands", saga.getOrderId().toString(), 1, payload, now);
+  }
 }

@@ -9,4 +9,6 @@ public interface InventoryRepositoryPort {
   Optional<Integer> findAvailableForUpdate(String sku);
 
   void reserve(UUID orderId, String sku, int quantity, Instant now);
+
+  int releaseByOrderId(UUID orderId, Instant now);
 }

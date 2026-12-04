@@ -39,4 +39,15 @@ public record OutboxMessage(
       command.correlationId(), command.messageId(), type, "order-saga.events",
       command.orderId().toString(), 1, payload, now);
   }
+
+  public static OutboxMessage inventoryReleased(ReleaseInventoryCommand command, Instant now) {
+    Map<String, Object> payload = Map.of(
+      "orderId", command.orderId().toString(),
+      "sagaId", command.sagaId().toString()
+    );
+
+    return new OutboxMessage(UUID.randomUUID(), command.orderId(), command.sagaId(),
+      command.correlationId(), command.messageId(), "InventoryReleased",
+      "order-saga.events", command.orderId().toString(), 1, payload, now);
+  }
 }

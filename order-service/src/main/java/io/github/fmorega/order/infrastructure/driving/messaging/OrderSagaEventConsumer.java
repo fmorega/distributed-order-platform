@@ -33,8 +33,10 @@ public class OrderSagaEventConsumer {
       envelope.messageId(), envelope.messageType(), record.partition(), record.offset());
 
     switch (envelope.messageType()) {
-      case "InventoryReserved", "InventoryReservationRejected" -> processInventoryResult(envelope);
-      case "PaymentAuthorized" -> processPaymentResult(envelope);
+      case "InventoryReserved", "InventoryReservationRejected", "InventoryReleased" ->
+        processInventoryResult(envelope);
+      case "PaymentAuthorized", "PaymentRejected" ->
+        processPaymentResult(envelope);
       default -> throw new IllegalArgumentException("Unsupported saga event: " + envelope.messageType());
     }
   }
@@ -76,12 +78,14 @@ public class OrderSagaEventConsumer {
       throw new IllegalArgumentException("Inconsistent saga event");
     }
 
-    if ("InventoryReservationRejected".equals(envelope.messageType())
+    if (("InventoryReservationRejected".equals(envelope.messageType())
+      || "PaymentRejected".equals(envelope.messageType()))
       && (payload.reason() == null || payload.reason().isBlank())) {
       throw new IllegalArgumentException("Missing rejection reason");
     }
 
-    if ("PaymentAuthorized".equals(envelope.messageType())
+    if (("PaymentAuthorized".equals(envelope.messageType())
+      || "PaymentRejected".equals(envelope.messageType()))
       && payload.paymentId() == null) {
       throw new IllegalArgumentException("Missing payment identifier");
     }

@@ -1,9 +1,11 @@
 package io.github.fmorega.order.application.services;
 
+import io.github.fmorega.order.application.model.OutboxMessage;
 import io.github.fmorega.order.application.model.PaymentResultEvent;
 import io.github.fmorega.order.application.ports.driven.InboxRepositoryPort;
 import io.github.fmorega.order.application.ports.driven.OrderRepositoryPort;
 import io.github.fmorega.order.application.ports.driven.OrderSagaRepositoryPort;
+import io.github.fmorega.order.application.ports.driven.OutboxRepositoryPort;
 import io.github.fmorega.order.application.ports.driving.ProcessPaymentResultServicePort;
 import io.github.fmorega.order.domain.Order;
 import io.github.fmorega.order.domain.OrderSaga;
@@ -15,6 +17,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.Objects;
 
 @Slf4j
 @Service
@@ -24,13 +27,15 @@ public class ProcessPaymentResultUseCase implements ProcessPaymentResultServiceP
   private final InboxRepositoryPort inboxRepositoryPort;
   private final OrderRepositoryPort orderRepositoryPort;
   private final OrderSagaRepositoryPort orderSagaRepositoryPort;
+  private final OutboxRepositoryPort outboxRepositoryPort;
 
   @Override
   @Transactional
   public void process(PaymentResultEvent event) {
     Instant now = Instant.now();
 
-    if (!"PaymentAuthorized".equals(event.messageType())) {
+    if (!"PaymentAuthorized".equals(event.messageType())
+      && !"PaymentRejected".equals(event.messageType())) {
       throw new IllegalArgumentException("Unsupported payment event: " + event.messageType());
     }
 
@@ -49,9 +54,9 @@ public class ProcessPaymentResultUseCase implements ProcessPaymentResultServiceP
     Order order = orderRepositoryPort.findById(event.orderId())
       .orElseThrow(() -> new IllegalStateException("Order not found: " + event.orderId()));
 
-    if (saga.getStatus() == OrderSagaStatus.COMPLETED
-      && order.getStatus() == OrderStatus.CONFIRMED) {
-      log.info("Payment already processed: sagaId={}, orderId={}", saga.getId(), order.getId());
+    if (alreadyProcessed(event, saga, order)) {
+      log.info("Payment result already processed: sagaId={}, orderId={}",
+        saga.getId(), order.getId());
       return;
     }
 
@@ -63,6 +68,14 @@ public class ProcessPaymentResultUseCase implements ProcessPaymentResultServiceP
       throw new IllegalStateException("Unexpected order status: " + order.getStatus());
     }
 
+    switch (event.messageType()) {
+      case "PaymentAuthorized" -> processAuthorized(event, saga, order, now);
+      case "PaymentRejected" -> processRejected(event, saga, now);
+      default -> throw new IllegalArgumentException("Unsupported payment event");
+    }
+  }
+
+  private void processAuthorized(PaymentResultEvent event, OrderSaga saga, Order order, Instant now) {
     saga.paymentAuthorized(now);
     order.confirm(now);
 
@@ -71,5 +84,35 @@ public class ProcessPaymentResultUseCase implements ProcessPaymentResultServiceP
 
     log.info("Saga completed: sagaId={}, orderId={}, paymentId={}",
       saga.getId(), order.getId(), event.paymentId());
+  }
+
+  private void processRejected(PaymentResultEvent event, OrderSaga saga, Instant now) {
+    if (event.reason() == null || event.reason().isBlank()) {
+      throw new IllegalArgumentException("Missing payment rejection reason");
+    }
+
+    saga.paymentRejected(event.reason(), now);
+    orderSagaRepositoryPort.save(saga);
+
+    outboxRepositoryPort.save(OutboxMessage.releaseInventory(saga, event, now));
+
+    log.info("Saga compensation started: sagaId={}, orderId={}, reason={}",
+      saga.getId(), saga.getOrderId(), event.reason());
+  }
+
+  private boolean alreadyProcessed(PaymentResultEvent event, OrderSaga saga, Order order) {
+    if ("PaymentAuthorized".equals(event.messageType())) {
+      return saga.getStatus() == OrderSagaStatus.COMPLETED
+        && order.getStatus() == OrderStatus.CONFIRMED;
+    }
+
+    if (!Objects.equals(saga.getFailureReason(), event.reason())) {
+      return false;
+    }
+
+    return (saga.getStatus() == OrderSagaStatus.COMPENSATING
+      && order.getStatus() == OrderStatus.PENDING)
+      || (saga.getStatus() == OrderSagaStatus.CANCELLED
+      && order.getStatus() == OrderStatus.CANCELLED);
   }
 }

@@ -61,4 +61,19 @@ public class OrderSaga {
     this.status = OrderSagaStatus.COMPLETED;
     this.updatedAt = now;
   }
+
+  public void paymentRejected(String reason, Instant now) {
+    requireStatus(OrderSagaStatus.WAITING_PAYMENT);
+
+    this.status = OrderSagaStatus.COMPENSATING;
+    this.failureReason = reason;
+    this.updatedAt = now;
+  }
+
+  public void inventoryReleased(Instant now) {
+    requireStatus(OrderSagaStatus.COMPENSATING);
+
+    this.status = OrderSagaStatus.CANCELLED;
+    this.updatedAt = now;
+  }
 }
