@@ -1,0 +1,36 @@
+spring:
+  application:
+    name: inventory-service
+
+  datasource:
+    url: ${INVENTORY_DB_URL:jdbc:postgresql://localhost:55441/inventory_db}
+    username: ${INVENTORY_DB_USERNAME:inventory_user}
+    password: ${INVENTORY_DB_PASSWORD:inventory_password}
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+
+  flyway:
+    enabled: true
+
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:29092}
+
+    consumer:
+      group-id: inventory-service
+      auto-offset-reset: earliest
+      enable-auto-commit: false
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      properties:
+        enable.idempotence: true
+
+server:
+  port: 8091
