@@ -1,0 +1,39 @@
+meta {
+  name: Create order - Payment rejected
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/orders
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "lines": [{"sku":"SKU-001","quantity":1},{"sku":"SKU-002","quantity":1}],
+    "totalAmount": 59.90,
+    "currency": "EUR",
+    "paymentMethodReference": "pm_test_rejected"
+  }
+}
+
+script:post-response {
+  if (res.getStatus() === 201) {
+    bru.setVar("orderId", res.getBody().id);
+    bru.setVar("expectedStatus", "CANCELLED");
+  }
+}
+
+tests {
+  test("Order created successfully", function () {
+    expect(res.getStatus()).to.equal(201);
+    expect(res.getBody().status).to.equal("PENDING");
+    expect(res.getBody().id).to.be.a("string");
+  });
+}

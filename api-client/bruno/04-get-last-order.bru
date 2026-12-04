@@ -1,0 +1,21 @@
+meta {
+  name: Get last order
+  type: http
+  seq: 4
+}
+
+get {
+  url: {{baseUrl}}/orders/{{orderId}}
+  body: none
+  auth: none
+}
+
+tests {
+  test("Order found", function () {
+    expect(res.getStatus()).to.equal(200);
+  });
+
+  test("Order reached expected final status", function () {
+    expect(res.getBody().status).to.equal(bru.getVar("expectedStatus"));
+  });
+}

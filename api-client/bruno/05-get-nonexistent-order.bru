@@ -1,0 +1,17 @@
+meta {
+  name: Get nonexistent order
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/orders/00000000-0000-0000-0000-000000000001
+  body: none
+  auth: none
+}
+
+tests {
+  test("Order not found", function () {
+    expect(res.getStatus()).to.equal(404);
+  });
+}

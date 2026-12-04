@@ -1,0 +1,39 @@
+meta {
+  name: Create order - Successful payment
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/orders
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "lines": [{"sku":"SKU-001","quantity":1},{"sku":"SKU-002","quantity":1}],
+    "totalAmount": 29.90,
+    "currency": "EUR",
+    "paymentMethodReference": "pm_test_success"
+  }
+}
+
+script:post-response {
+  if (res.getStatus() === 201) {
+    bru.setVar("orderId", res.getBody().id);
+    bru.setVar("expectedStatus", "CONFIRMED");
+  }
+}
+
+tests {
+  test("Order created successfully", function () {
+    expect(res.getStatus()).to.equal(201);
+    expect(res.getBody().status).to.equal("PENDING");
+    expect(res.getBody().id).to.be.a("string");
+  });
+}
