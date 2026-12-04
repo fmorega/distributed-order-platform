@@ -1,14 +1,29 @@
 spring:
   application:
     name: order-service
-  mvc:
-    problemdetails:
-      enabled: true
 
   datasource:
     url: ${ORDER_DB_URL:jdbc:postgresql://localhost:55440/order_db}
     username: ${ORDER_DB_USERNAME:order_user}
     password: ${ORDER_DB_PASSWORD:order_password}
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+
+  flyway:
+    enabled: true
+
+  batch:
+    job:
+      enabled: false
+    jdbc:
+      initialize-schema: never
+
+  mvc:
+    problemdetails:
+      enabled: true
 
   kafka:
     bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:29092}
@@ -34,21 +49,16 @@ spring:
         request.timeout.ms: 5000
         delivery.timeout.ms: 10000
 
-  jpa:
-    open-in-view: false
-    hibernate:
-      ddl-auto: validate
-
-  flyway:
-    enabled: true
-
 app:
   outbox:
     poll-delay-ms: 5000
     batch-size: 5
 
+  reconciliation:
+    stale-after-minutes: 5
+    batch-size: 100
+
 server:
   port: 8090
   servlet:
     context-path: /api/v1
-
