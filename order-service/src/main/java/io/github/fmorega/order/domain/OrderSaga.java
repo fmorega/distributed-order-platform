@@ -54,4 +54,11 @@ public class OrderSaga {
         + expected + ", current=" + this.status);
     }
   }
+
+  public void paymentAuthorized(Instant now) {
+    requireStatus(OrderSagaStatus.WAITING_PAYMENT);
+
+    this.status = OrderSagaStatus.COMPLETED;
+    this.updatedAt = now;
+  }
 }

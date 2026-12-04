@@ -1,7 +1,9 @@
 package io.github.fmorega.order.infrastructure.driving.messaging;
 
 import io.github.fmorega.order.application.model.InventoryResultEvent;
+import io.github.fmorega.order.application.model.PaymentResultEvent;
 import io.github.fmorega.order.application.ports.driving.ProcessInventoryResultServicePort;
+import io.github.fmorega.order.application.ports.driving.ProcessPaymentResultServicePort;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.kafka.clients.consumer.ConsumerRecord;
@@ -19,6 +21,7 @@ public class OrderSagaEventConsumer {
 
   private final JsonMapper jsonMapper;
   private final ProcessInventoryResultServicePort processInventoryResultServicePort;
+  private final ProcessPaymentResultServicePort processPaymentResultServicePort;
 
   @KafkaListener(topics = "order-saga.events", groupId = "order-service")
   public void consume(ConsumerRecord<String, String> record) {
@@ -29,7 +32,15 @@ public class OrderSagaEventConsumer {
     log.info("Saga event received: messageId={}, type={}, partition={}, offset={}",
       envelope.messageId(), envelope.messageType(), record.partition(), record.offset());
 
-    InventoryResultEvent event = new InventoryResultEvent(
+    switch (envelope.messageType()) {
+      case "InventoryReserved", "InventoryReservationRejected" -> processInventoryResult(envelope);
+      case "PaymentAuthorized" -> processPaymentResult(envelope);
+      default -> throw new IllegalArgumentException("Unsupported saga event: " + envelope.messageType());
+    }
+  }
+
+  private void processInventoryResult(Envelope envelope) {
+    var event = new InventoryResultEvent(
       envelope.messageId(), envelope.messageType(), envelope.payload().orderId(),
       envelope.sagaId(), envelope.correlationId(), envelope.causationId(),
       envelope.payload().reason());
@@ -37,14 +48,20 @@ public class OrderSagaEventConsumer {
     processInventoryResultServicePort.process(event);
   }
 
-  private void validate(Envelope envelope, String key) {
-    if (envelope.version() != 1) {
-      throw new IllegalArgumentException("Unsupported event version");
-    }
+  private void processPaymentResult(Envelope envelope) {
+    var event = new PaymentResultEvent(
+      envelope.messageId(), envelope.messageType(), envelope.payload().orderId(),
+      envelope.sagaId(), envelope.correlationId(), envelope.causationId(),
+      envelope.payload().paymentId(), envelope.payload().reason());
 
-    if (!"InventoryReserved".equals(envelope.messageType())
-      && !"InventoryReservationRejected".equals(envelope.messageType())) {
-      throw new IllegalArgumentException("Unsupported saga event: " + envelope.messageType());
+    processPaymentResultServicePort.process(event);
+  }
+
+  private void validate(Envelope envelope, String key) {
+    Objects.requireNonNull(envelope);
+
+    if (envelope.version() != 1 || envelope.messageType() == null) {
+      throw new IllegalArgumentException("Unsupported saga event envelope");
     }
 
     Payload payload = Objects.requireNonNull(envelope.payload());
@@ -54,6 +71,7 @@ public class OrderSagaEventConsumer {
       || payload.orderId() == null
       || !Objects.equals(envelope.aggregateId(), payload.orderId())
       || !Objects.equals(envelope.sagaId(), payload.sagaId())
+      || !Objects.equals(envelope.correlationId(), payload.orderId())
       || !Objects.equals(key, payload.orderId().toString())) {
       throw new IllegalArgumentException("Inconsistent saga event");
     }
@@ -61,6 +79,11 @@ public class OrderSagaEventConsumer {
     if ("InventoryReservationRejected".equals(envelope.messageType())
       && (payload.reason() == null || payload.reason().isBlank())) {
       throw new IllegalArgumentException("Missing rejection reason");
+    }
+
+    if ("PaymentAuthorized".equals(envelope.messageType())
+      && payload.paymentId() == null) {
+      throw new IllegalArgumentException("Missing payment identifier");
     }
   }
 
@@ -77,6 +100,6 @@ public class OrderSagaEventConsumer {
   ) {
   }
 
-  public record Payload(UUID orderId, UUID sagaId, String reason) {
+  public record Payload(UUID orderId, UUID sagaId, UUID paymentId, String reason) {
   }
 }
