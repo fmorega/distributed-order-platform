@@ -32,4 +32,26 @@ public class OrderSaga {
                                   Instant createdAt, Instant updatedAt) {
     return new OrderSaga(id, orderId, status, failureReason, createdAt, updatedAt);
   }
+
+  public void inventoryReserved(Instant now) {
+    requireStatus(OrderSagaStatus.WAITING_INVENTORY);
+
+    this.status = OrderSagaStatus.WAITING_PAYMENT;
+    this.updatedAt = now;
+  }
+
+  public void inventoryRejected(String reason, Instant now) {
+    requireStatus(OrderSagaStatus.WAITING_INVENTORY);
+
+    this.status = OrderSagaStatus.CANCELLED;
+    this.failureReason = reason;
+    this.updatedAt = now;
+  }
+
+  private void requireStatus(OrderSagaStatus expected) {
+    if (this.status != expected) {
+      throw new IllegalStateException("Invalid saga transition: expected "
+        + expected + ", current=" + this.status);
+    }
+  }
 }

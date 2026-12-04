@@ -35,4 +35,19 @@ public record OutboxMessage(
     return new OutboxMessage(UUID.randomUUID(), order.getId(), saga.getId(), order.getId(), null,
       "ReserveInventory", "inventory.commands", order.getId().toString(), 1, payload, now);
   }
+
+  public static OutboxMessage authorizePayment(Order order, OrderSaga saga,
+                                               InventoryResultEvent event, Instant now) {
+    Map<String, Object> payload = Map.of(
+      "orderId", order.getId().toString(),
+      "sagaId", saga.getId().toString(),
+      "totalAmount", order.getTotalAmount(),
+      "currency", order.getCurrency(),
+      "paymentMethodReference", order.getPaymentMethodReference()
+    );
+
+    return new OutboxMessage(UUID.randomUUID(), order.getId(), saga.getId(),
+      event.correlationId(), event.messageId(), "AuthorizePayment",
+      "payment.commands", order.getId().toString(), 1, payload, now);
+  }
 }
